@@ -13,7 +13,7 @@
   <a href="https://github.com/ruoioo/fitness-app/releases">
     <img src="https://img.shields.io/github/v/release/ruoioo/fitness-app?include_prereleases&label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20APK&color=00E676&style=for-the-badge" alt="Download APK" />
   </a>
-  <img src="https://img.shields.io/badge/Android-arm64--v8a-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android arm64" />
+  <img src="https://img.shields.io/badge/Android-arm64%20%7C%20universal-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android arm64" />
   <img src="https://img.shields.io/badge/Flutter-Zero%20Deps-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter Pure" />
   <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License" />
 </p>
@@ -24,7 +24,9 @@
 
 1. Перейдите в раздел **[Releases](https://github.com/ruoioo/fitness-app/releases)**.
 2. Выберите последнюю стабильную версию *(или `Pre-release`, если хотите протестировать новые функции раньше остальных)*.
-3. Скачайте файл `Sumday-v...-arm64.apk` и установите на Android-смартфон.
+3. Скачайте подходящий APK-файл и установите на Android-смартфон:
+   - **`Sumday-v...-arm64.apk`** — компактная версия для большинства современных смартфонов (64-bit).
+   - **`Sumday-v...-universal.apk`** — универсальная версия для **всех** Android-устройств (если `arm64` не установилась или старое устройство).
 
 > **Обновление без потери данных:** все официальные релизы из этого репозитория подписаны одним и тем же ключом, поэтому новые версии устанавливаются поверх старых с сохранением всей истории.
 

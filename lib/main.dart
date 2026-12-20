@@ -4028,19 +4028,7 @@ class _AnalyticsSheetState extends State<AnalyticsSheet> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-          ),
-          onPressed: () {
-            Navigator.pop(context);
-            widget.onOpenCharts?.call(_selectedExercise);
-          },
-          icon: const Icon(Icons.show_chart, size: 18),
-          label: const Text('Смотреть график этого упражнения'),
-        ),
+
       ],
     );
   }
@@ -4482,50 +4470,96 @@ class _ProgressChartPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (points.isEmpty) return;
 
-    final leftPad = 36.0;
+    final leftPad = 40.0;
     final bottomPad = 24.0;
-    final topPad = 14.0;
-    final rightPad = 12.0;
+    final topPad = 22.0;
+    final rightPad = 16.0;
 
     final w = size.width - leftPad - rightPad;
     final h = size.height - topPad - bottomPad;
 
-    // Find min and max
-    double minV = points.first.value;
-    double maxV = points.first.value;
+    // Find raw min and max
+    double rawMin = points.first.value;
+    double rawMax = points.first.value;
     for (final p in points) {
-      if (p.value < minV) minV = p.value;
-      if (p.value > maxV) maxV = p.value;
+      if (p.value < rawMin) rawMin = p.value;
+      if (p.value > rawMax) rawMax = p.value;
     }
 
-    if (minV == maxV) {
-      minV = (minV * 0.8).floorToDouble();
-      maxV = (maxV * 1.2 + 1).ceilToDouble();
+    // Compute clean human-readable Y-axis ticks (no ugly 7.3 / 9.3 values)
+    const niceSteps = <double>[
+      0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000
+    ];
+
+    double step = 1.0;
+    double minV;
+    double maxV;
+    int steps;
+
+    if ((rawMax - rawMin).abs() < 0.001) {
+      final targetStep = rawMax <= 15
+          ? 1.0
+          : (rawMax <= 60 ? 5.0 : (rawMax <= 200 ? 10.0 : rawMax * 0.1));
+      step = niceSteps.firstWhere((s) => s >= targetStep, orElse: () => 1000.0);
+      final base = (rawMin / step).floor() * step;
+      minV = (base - step).clamp(0.0, double.infinity);
+      maxV = base + step * 2;
+      steps = ((maxV - minV) / step).round().clamp(2, 5);
+      maxV = minV + step * steps;
     } else {
-      final range = maxV - minV;
-      minV = (minV - range * 0.15).clamp(0.0, double.infinity);
-      maxV = maxV + range * 0.15;
+      final span = rawMax - rawMin;
+      final targetStep = span / 3.5;
+      step = niceSteps.firstWhere(
+        (s) => s >= targetStep,
+        orElse: () => (span / 3.5).ceilToDouble(),
+      );
+      minV = ((rawMin / step).floor() * step).clamp(0.0, double.infinity);
+      maxV = (rawMax / step).ceil() * step;
+      if (maxV - rawMax < step * 0.15) maxV += step;
+      if (minV > 0 && rawMin - minV < step * 0.15) {
+        minV = (minV - step).clamp(0.0, double.infinity);
+      }
+      steps = ((maxV - minV) / step).round().clamp(2, 6);
+      if (steps > 6) {
+        final idx = niceSteps.indexOf(step);
+        if (idx != -1 && idx + 1 < niceSteps.length) {
+          step = niceSteps[idx + 1];
+          minV = ((rawMin / step).floor() * step).clamp(0.0, double.infinity);
+          maxV = (rawMax / step).ceil() * step;
+          steps = ((maxV - minV) / step).round().clamp(2, 6);
+        }
+      }
+      maxV = minV + step * steps;
+    }
+
+    String fmtAxisVal(double v) {
+      final rounded = (v * 10).round() / 10.0;
+      if (rounded >= 10000) return '${(rounded / 1000).toStringAsFixed(0)}k';
+      if (rounded >= 1000) {
+        final k = rounded / 1000.0;
+        return k % 1 == 0 ? '${k.toInt()}k' : '${k.toStringAsFixed(1)}k';
+      }
+      return rounded % 1 == 0 ? rounded.toInt().toString() : rounded.toStringAsFixed(1);
     }
 
     final gridPaint = Paint()
       ..color = gridColor
       ..strokeWidth = 1.0;
 
-    final textStyle = TextStyle(color: textColor.withOpacity(0.6), fontSize: 10);
+    final textStyle = TextStyle(color: textColor.withOpacity(0.65), fontSize: 10);
 
-    // Draw horizontal grid lines (4 levels)
-    const steps = 3;
+    // Draw horizontal grid lines on exact nice tick values
     for (int i = 0; i <= steps; i++) {
-      final yVal = minV + (maxV - minV) * (i / steps);
+      final yVal = minV + step * i;
       final yPos = topPad + h - (h * (i / steps));
       canvas.drawLine(Offset(leftPad, yPos), Offset(size.width - rightPad, yPos), gridPaint);
 
-      final valStr = yVal >= 1000 ? '${(yVal / 1000).toStringAsFixed(1)}k' : (yVal % 1 == 0 ? yVal.toInt().toString() : yVal.toStringAsFixed(1));
+      final valStr = fmtAxisVal(yVal);
       final tp = TextPainter(
         text: TextSpan(text: valStr, style: textStyle),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(leftPad - tp.width - 4, yPos - tp.height / 2));
+      tp.paint(canvas, Offset(leftPad - tp.width - 5, yPos - tp.height / 2));
     }
 
     // Coordinates of points
@@ -4612,6 +4646,24 @@ class _ProgressChartPainter extends CustomPainter {
         ..color = isPeak ? Colors.black : Colors.white
         ..style = PaintingStyle.fill;
       canvas.drawCircle(c, isHovered ? 3.0 : 2.0, innerPaint);
+
+      // Show exact numeric value label above dots (all if <= 8 points, else key points)
+      final showValLabel = count <= 8 || isHovered || isPeak || i == 0 || i == count - 1;
+      if (showValLabel) {
+        final vStr = fmtAxisVal(points[i].value);
+        final valStyle = TextStyle(
+          color: isHovered || isPeak ? primaryColor : textColor.withOpacity(0.85),
+          fontSize: isHovered ? 11 : 9.5,
+          fontWeight: isHovered || isPeak ? FontWeight.bold : FontWeight.w600,
+        );
+        final vtp = TextPainter(
+          text: TextSpan(text: vStr, style: valStyle),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final dx = (c.dx - vtp.width / 2).clamp(leftPad, size.width - rightPad - vtp.width);
+        final dy = (c.dy - vtp.height - 7).clamp(2.0, topPad + h - vtp.height);
+        vtp.paint(canvas, Offset(dx, dy));
+      }
     }
   }
 

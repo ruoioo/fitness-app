@@ -55,14 +55,22 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Release APK (arm64-v8a)
-        run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }}
+      - name: Build Release APK (arm64-v8a — modern devices)
+        run: |
+          flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }}
+          mkdir -p dist_apks
+          cp build/app/outputs/flutter-apk/app-release.apk dist_apks/app-arm64-release.apk
 
-      - name: Upload APK build artifact
+      - name: Build Universal Release APK (all devices)
+        run: |
+          flutter build apk --release --build-number=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk dist_apks/app-universal-release.apk
+
+      - name: Upload APK build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: fitness-offline-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: dist_apks/*.apk
           retention-days: 14
 
       - name: Publish GitHub Release (tags v*)
@@ -71,20 +79,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          APK_NAME="Sumday-${TAG}-arm64.apk"
-          SHA_NAME="${APK_NAME}.sha256"
-          cp build/app/outputs/flutter-apk/app-release.apk "$APK_NAME"
-          sha256sum "$APK_NAME" > "$SHA_NAME"
+          ARM64_APK="Sumday-${TAG}-arm64.apk"
+          UNIV_APK="Sumday-${TAG}-universal.apk"
+          SHA_FILE="Sumday-${TAG}-checksums.sha256"
+
+          cp dist_apks/app-arm64-release.apk "$ARM64_APK"
+          cp dist_apks/app-universal-release.apk "$UNIV_APK"
+          sha256sum "$ARM64_APK" "$UNIV_APK" > "$SHA_FILE"
 
           TAG_NOTES=$(git tag -l --format='%(contents)' "$TAG" | sed '/^$/N;/^\n$/D')
           if [ -z "$TAG_NOTES" ]; then
-            TAG_NOTES="Сборка Sumday ${TAG} для Android (arm64-v8a)."
+            TAG_NOTES="Сборка Sumday ${TAG} для Android."
           fi
 
           if echo "$TAG" | grep -q "-"; then
             echo "Publishing TEST pre-release: $TAG"
-            gh release create "$TAG" "$APK_NAME" "$SHA_NAME"               --title "Sumday ${TAG} (Тестовая версия)"               --notes "$TAG_NOTES"               --prerelease
+            gh release create "$TAG" "$ARM64_APK" "$UNIV_APK" "$SHA_FILE"               --title "Sumday ${TAG} (Тестовая версия)"               --notes "$TAG_NOTES"               --prerelease
           else
             echo "Publishing OFFICIAL stable release: $TAG"
-            gh release create "$TAG" "$APK_NAME" "$SHA_NAME"               --title "Sumday ${TAG}"               --notes "$TAG_NOTES"               --latest
+            gh release create "$TAG" "$ARM64_APK" "$UNIV_APK" "$SHA_FILE"               --title "Sumday ${TAG}"               --notes "$TAG_NOTES"               --latest
           fi
